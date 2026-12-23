@@ -91,6 +91,8 @@ TEST_DATABASE_URL='postgres://ads:ads@localhost:5432/ads?sslmode=disable' go tes
 
 They work in their own schema and leave the ads untouched.
 
+On every push and pull request to `main`, the [CI](.github/workflows/ci.yml) checks the formatting, runs `go vet` and every test, including the integration ones, and builds the Docker images.
+
 # What I did and why
 
 1. **`GetAdByID`**: it always looked up ad `0`. The tests accepted any identifier, so they now expect the exact one.
@@ -112,7 +114,7 @@ I also validated the input, answered errors as JSON, logged unexpected ones, and
 - Add indexes for the ad search (owner, price, title).
 - Delete old rows of `ad_publications` (after 24 hours) and `ad_imports` (after a few days).
 - Use a migration tool, since the current migrations only run on an empty database.
-- Run the tests and a linter in CI, and add metrics.
+- Add metrics and alerts: request times, error rate, and failures of the users service.
 
 ## Time spent
 

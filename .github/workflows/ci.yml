@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ads
+          POSTGRES_PASSWORD: ads
+          POSTGRES_DB: ads
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ads -d ads"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+        env:
+          # Without it, the quota and import tests on a real database are skipped.
+          TEST_DATABASE_URL: postgres://ads:ads@localhost:5432/ads?sslmode=disable
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images
+        run: docker compose build
