@@ -50,4 +50,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build the images
-        run: docker compose build
+        run: docker compose -p ci build
+      - name: Scan the ads image
+        # Pinned by digest: unlike a tag, it cannot be replaced by a compromised version.
+        # Only reports what an update can fix, otherwise nobody could make the check pass.
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 ci-ads-api

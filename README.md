@@ -106,7 +106,7 @@ TEST_DATABASE_URL='postgres://ads:ads@localhost:5432/ads?sslmode=disable' go tes
 
 They work in their own schema and leave the ads untouched.
 
-On every push and pull request to `main`, the [CI](.github/workflows/ci.yml) checks the formatting, runs `go vet`, a vulnerability scan and every test, including the integration ones, and builds the Docker images.
+On every push and pull request to `main`, the [CI](.github/workflows/ci.yml) checks the formatting, runs `go vet`, a vulnerability scan and every test, including the integration ones, builds the Docker images and scans the one of the `ads` api.
 
 # What I did and why
 
@@ -128,7 +128,7 @@ Finally, to be comfortable shipping it:
 - **Timeouts**: slow clients, slow queries and forgotten transactions cannot hold resources forever.
 - **Health**: `/health/ready` fails when the database is unreachable, while `/health` only tells that the process is alive.
 - **Docker**: the image only contains the binary and does not run as root.
-- **Vulnerabilities**: the CI looks for known ones. It led me to require Go 1.26.12, which `go` downloads by itself if needed.
+- **Vulnerabilities**: the CI looks for known ones, in the code with `govulncheck` and in the Docker image with Trivy. It led me to require Go 1.26.12, which `go` downloads by itself if needed.
 - **Tests**: a test of the DAO mock was failing from the start.
 
 **To know before deploying:** ads published before the quota ships do not count, since nothing tells them from imported ones.
