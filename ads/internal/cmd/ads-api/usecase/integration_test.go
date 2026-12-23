@@ -3,10 +3,12 @@ package usecase_test
 import (
 	"database/sql"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -165,4 +167,44 @@ func TestIntegration_Import(t *testing.T) {
 	_, err = importAds(t.Context(), other)
 	require.NoError(t, err)
 	assert.Equal(t, 4, count(t, db, "SELECT count(*) FROM ads"))
+}
+
+func TestIntegration_List(t *testing.T) {
+	dao, db := newDatabase(t)
+	listAds := usecase.NewListAdsFunc(dao)
+
+	// 25 ads, of which 10 share the same creation date, as after an import.
+	_, err := db.Exec(`INSERT INTO ads (title, price_cents, photo_url, user_id, created_at)
+		SELECT 'bike ' || i, i, 'https://example.com/a.jpg', '00000000-0000-0000-0000-00000000000a', '2024-01-01'::timestamptz + greatest(i, 10) * interval '1 microsecond'
+		FROM generate_series(1, 25) i`)
+	require.NoError(t, err)
+
+	all, err := listAds(t.Context(), usecase.ListAdsRequest{})
+	require.NoError(t, err)
+	require.Len(t, all.Ads, 25)
+	assert.Nil(t, all.Next)
+
+	// The pages put together are the full list, although ads are added and deleted meanwhile.
+	var paged []domain.Ad
+	req := usecase.ListAdsRequest{OwnerID: "00000000-0000-0000-0000-00000000000A", Title: "BIKE", Limit: 4}
+	for {
+		page, err := listAds(t.Context(), req)
+		require.NoError(t, err)
+		paged = append(paged, page.Ads...)
+
+		if page.Next == nil {
+			break
+		}
+
+		req.After = page.Next
+		_, err = db.Exec("INSERT INTO ads (title, price_cents, photo_url, user_id) VALUES ('bike', 1, 'https://example.com/a.jpg', '00000000-0000-0000-0000-00000000000a')")
+		require.NoError(t, err)
+		_, err = db.Exec("DELETE FROM ads WHERE id = $1", int64(page.Next.ID))
+		require.NoError(t, err)
+	}
+	assert.Equal(t, all.Ads, paged)
+
+	// The furthest date a cursor can hold is still accepted by the database.
+	_, err = listAds(t.Context(), usecase.ListAdsRequest{Limit: 1, After: &domain.AdCursor{CreatedAt: time.UnixMicro(math.MaxInt64), ID: 1}})
+	require.NoError(t, err)
 }

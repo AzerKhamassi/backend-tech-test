@@ -24,6 +24,8 @@ type listAdsItem struct {
 
 type listAdsResponse struct {
 	Ads []listAdsItem `json:"ads"`
+	// NextCursor is absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
 }
 
 func adToListAdsItem(a domain.Ad) listAdsItem {
@@ -77,17 +79,32 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 			return
 		}
 
-		ads, err := listAds(r.Context(), req)
+		if req.Limit, err = pageLimit(q); err != nil {
+			response.FieldError(rw, "limit", err.Error())
+			return
+		}
+
+		if req.After, err = pageCursor(q); err != nil {
+			response.FieldError(rw, "cursor", err.Error())
+			return
+		}
+
+		page, err := listAds(r.Context(), req)
 		if err != nil {
 			writeUsecaseError(rw, r, err)
 			return
 		}
 
-		items := make([]listAdsItem, 0, len(ads))
-		for _, a := range ads {
+		items := make([]listAdsItem, 0, len(page.Ads))
+		for _, a := range page.Ads {
 			items = append(items, adToListAdsItem(a))
 		}
 
-		response.JSON(rw, http.StatusOK, listAdsResponse{Ads: items})
+		body := listAdsResponse{Ads: items}
+		if page.Next != nil {
+			body.NextCursor = encodeCursor(*page.Next)
+		}
+
+		response.JSON(rw, http.StatusOK, body)
 	}
 }

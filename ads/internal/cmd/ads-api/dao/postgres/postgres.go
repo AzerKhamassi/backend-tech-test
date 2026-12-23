@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -107,22 +109,11 @@ func (d *DAO) Rollback() error {
 	return nil
 }
 
-// SearchAds returns all ads matching the filters.
+// SearchAds returns the ads matching the filters, newest first.
 func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]domain.Ad, error) {
-	const query = `
-		SELECT ` + adColumns + `
-		FROM ads
-		WHERE ($1 = '' OR user_id::text = $1)
-		  AND ($2 = 0 OR price_cents >= $2)
-		  AND ($3 = 0 OR price_cents <= $3)
-		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')`
+	query, args := searchAdsQuery(req)
 
-	rows, err := d.runner().QueryContext(ctx, query,
-		req.OwnerID,
-		req.MinPriceCents,
-		req.MaxPriceCents,
-		req.Title,
-	)
+	rows, err := d.runner().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("unable to search ads: %w", err)
 	}
@@ -143,6 +134,53 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 	}
 
 	return ads, nil
+}
+
+// searchAdsQuery only contains the filters in use, which lets PostgreSQL pick the right index. Values are always passed as arguments, never written in the query.
+func searchAdsQuery(req adsdao.SearchAdsRequest) (string, []any) {
+	var (
+		conditions []string
+		args       []any
+	)
+
+	// arg registers a value and returns its placeholder: $1, $2...
+	arg := func(value any) string {
+		args = append(args, value)
+
+		return "$" + strconv.Itoa(len(args))
+	}
+
+	if req.OwnerID != "" {
+		conditions = append(conditions, "user_id = "+arg(string(req.OwnerID))+"::uuid")
+	}
+
+	if req.MinPriceCents != 0 {
+		conditions = append(conditions, "price_cents >= "+arg(req.MinPriceCents))
+	}
+
+	if req.MaxPriceCents != 0 {
+		conditions = append(conditions, "price_cents <= "+arg(req.MaxPriceCents))
+	}
+
+	if req.Title != "" {
+		conditions = append(conditions, "title ILIKE '%' || "+arg(req.Title)+" || '%'")
+	}
+
+	if req.After != nil {
+		conditions = append(conditions, "(created_at, id) < ("+arg(req.After.CreatedAt)+", "+arg(int64(req.After.ID))+")")
+	}
+
+	query := "SELECT " + adColumns + " FROM ads"
+	if len(conditions) > 0 {
+		query += " WHERE " + strings.Join(conditions, " AND ")
+	}
+
+	query += " ORDER BY created_at DESC, id DESC"
+	if req.Limit > 0 {
+		query += " LIMIT " + arg(req.Limit)
+	}
+
+	return query, args
 }
 
 // GetAdByID returns a single ad, or dao.ErrNotFound.

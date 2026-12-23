@@ -69,9 +69,22 @@ paths:
             format: int64
             minimum: 0
           example: 50000
+        - name: limit
+          in: query
+          description: Maximum number of ads to return. Without it, every matching ad is returned.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+          example: 20
+        - name: cursor
+          in: query
+          description: Continues a list from the next_cursor of the previous answer. Send the same filters along with it.
+          schema:
+            type: string
       responses:
         "200":
-          description: List of matching ads (may be empty).
+          description: List of matching ads, newest first (may be empty).
           content:
             application/json:
               schema:
@@ -342,6 +355,9 @@ components:
       type: object
       required: [ads]
       properties:
+        next_cursor:
+          type: string
+          description: Send it as cursor to get the next page. Absent on the last page, and when no limit was given.
         ads:
           type: array
           items:
