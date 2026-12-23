@@ -2,7 +2,7 @@ openapi: "3.0.3"
 
 info:
   title: Ads API
-  description: Classified ads — list, read, and create ads.
+  description: Classified ads — list, read, create, import and delete ads.
   version: "1.0.0"
 
 servers:
@@ -37,16 +37,32 @@ paths:
           schema:
             type: string
           example: "00000000-0000-0000-0000-000000000001"
+        - name: min_price
+          in: query
+          description: Inclusive lower bound on the price (in euros). 0 means no lower bound. Cannot be combined with min_price_cents.
+          schema:
+            type: number
+            minimum: 0
+          example: 50
         - name: min_price_cents
           in: query
+          deprecated: true
           description: Inclusive lower bound on the price (in cents). 0 means no lower bound.
           schema:
             type: integer
             format: int64
             minimum: 0
           example: 5000
+        - name: max_price
+          in: query
+          description: Inclusive upper bound on the price (in euros). 0 means no upper bound. Cannot be combined with max_price_cents.
+          schema:
+            type: number
+            minimum: 0
+          example: 500
         - name: max_price_cents
           in: query
+          deprecated: true
           description: Inclusive upper bound on the price (in cents). 0 means no upper bound.
           schema:
             type: integer
@@ -62,6 +78,10 @@ paths:
                 $ref: "#/components/schemas/ListAdsResponse"
         "400":
           description: Invalid query parameter (e.g. non-numeric price).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
     post:
       summary: Create an ad
@@ -83,11 +103,40 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateAdResponse"
         "400":
-          description: Malformed or unknown request body field.
+          description: Malformed body, unknown field, or refused value.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           description: Missing Authorization header.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: The body is larger than 5 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: The user already published 5 ads in the last 24 hours.
+          headers:
+            Retry-After:
+              description: Seconds to wait before publishing again.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /ads/{adID}:
     get:
@@ -108,13 +157,133 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Ad"
+                $ref: "#/components/schemas/AdWithUsername"
         "400":
           description: adID is not a valid integer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: No ad exists with this ID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "500":
           description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+    delete:
+      summary: Delete an ad
+      operationId: deleteAd
+      tags: [ads]
+      security:
+        - userID: []
+      parameters:
+        - name: adID
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          example: 1
+      responses:
+        "204":
+          description: Ad deleted.
+        "400":
+          description: adID is not a valid integer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing Authorization header.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The ad belongs to another user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No ad exists with this ID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /ads/import:
+    post:
+      summary: Import ads in bulk
+      description: Creates every ad, or none of them. The publishing quota does not apply.
+      operationId: importAds
+      tags: [ads]
+      security:
+        - userID: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Unique value chosen by the client for this import. Sending the same import again with the same key returns the first answer instead of creating the ads again.
+          schema:
+            type: string
+            maxLength: 255
+          example: 3f0c1e5a-6f0e-4f0b-9d0c-1f2a3b4c5d6e
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportAdsBody"
+      responses:
+        "201":
+          description: Ads created, or already created by the same import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportAdsResponse"
+        "400":
+          description: Malformed body or refused value. The field tells which ad is faulty, for example ads[3].title.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Missing Authorization header.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: The body is larger than 5 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The Idempotency-Key was already used for a different import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
 components:
   securitySchemes:
@@ -127,7 +296,7 @@ components:
   schemas:
     Ad:
       type: object
-      required: [id, title, price_cents, photo_url, user_id, created_at]
+      required: [id, title, price, price_cents, photo_url, user_id, created_at]
       properties:
         id:
           type: integer
@@ -136,10 +305,17 @@ components:
         title:
           type: string
           example: mountain bike
+        price:
+          type: number
+          description: Price in euros, with at most 2 decimals.
+          minimum: 0
+          maximum: 1000000000
+          example: 150
         price_cents:
           type: integer
           format: int64
-          description: Price in euro cents.
+          description: Price in euro cents. Use price instead.
+          deprecated: true
           example: 15000
         photo_url:
           type: string
@@ -152,6 +328,16 @@ components:
           format: date-time
           example: "2024-01-15T10:00:00Z"
 
+    AdWithUsername:
+      allOf:
+        - $ref: "#/components/schemas/Ad"
+        - type: object
+          properties:
+            username:
+              type: string
+              description: Nickname of the owner. Absent when the users service does not know it or does not answer.
+              example: alice
+
     ListAdsResponse:
       type: object
       required: [ads]
@@ -163,15 +349,23 @@ components:
 
     CreateAdBody:
       type: object
-      required: [title, price_cents, photo_url]
+      description: Either price or price_cents is required, not both.
+      required: [title, photo_url]
       properties:
         title:
           type: string
           example: mountain bike
+        price:
+          type: number
+          description: Price in euros, with at most 2 decimals.
+          minimum: 0
+          maximum: 1000000000
+          example: 150
         price_cents:
           type: integer
           format: int64
-          description: Price in euro cents.
+          description: Price in euro cents. Use price instead.
+          deprecated: true
           example: 15000
         photo_url:
           type: string
@@ -186,3 +380,43 @@ components:
           format: int64
           description: Generated identifier of the new ad.
           example: 42
+
+    ImportAdsBody:
+      type: object
+      required: [ads]
+      properties:
+        ads:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/CreateAdBody"
+
+    ImportAdsResponse:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          description: Identifiers of the new ads, in the order of the request.
+          items:
+            type: integer
+            format: int64
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              example: INVALID_FIELD
+            message:
+              type: string
+              example: is required
+            field:
+              type: string
+              description: The refused field, when there is one.
+              example: title
