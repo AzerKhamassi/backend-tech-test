@@ -65,6 +65,17 @@ curl -s -X POST http://localhost:8080/ads \
   -H 'Authorization: 00000000-0000-0000-0000-000000000001' \
   -H 'Content-Type: application/json' \
   -d '{"title":"Mountain bike","price":120,"photo_url":"https://example.com/photos/bike.jpg"}'
+
+# Delete an ad (only its owner can: ad 3 belongs to this user in the seed data)
+curl -s -i -X DELETE http://localhost:8080/ads/3 \
+  -H 'Authorization: 00000000-0000-0000-0000-000000000001'
+
+# Import ads in bulk. Run it twice: the same Idempotency-Key returns the same ids, without creating the ads again
+curl -s -X POST http://localhost:8080/ads/import \
+  -H 'Authorization: 00000000-0000-0000-0000-000000000001' \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: my-first-import' \
+  -d '{"ads":[{"title":"Desk","price":80,"photo_url":"https://example.com/photos/desk.jpg"},{"title":"Lamp","price":19.99,"photo_url":"https://example.com/photos/lamp.jpg"}]}'
 ```
 
 ## Authentication
