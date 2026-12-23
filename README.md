@@ -27,7 +27,7 @@ docker compose up -d
 
 This starts PostgreSQL with the schema and seed data already applied, as well as the `ads` and `users` apis.
 
-The migrations only run on an empty database. If you started the stack before migrations `003` to `005` were added, recreate it with `docker compose down -v` first.
+The migrations only run on an empty database. If you started the stack before migrations `003` to `006` were added, recreate it with `docker compose down -v` first.
 
 ## Model
 
@@ -48,8 +48,9 @@ There are 2 entities in this sample:
 The full contract is in the [OpenAPI specification](ads/internal/cmd/ads-api/specs/openapi.yaml).
 
 ```bash
-# Health check
+# Health checks: is the process alive, and can it serve requests (database reachable)
 curl -s -v http://localhost:8080/health
+curl -s -v http://localhost:8080/health/ready
 
 # List ads (with optional filters)
 curl -s 'http://localhost:8080/ads?title=bike&min_price=10'
@@ -105,7 +106,7 @@ TEST_DATABASE_URL='postgres://ads:ads@localhost:5432/ads?sslmode=disable' go tes
 
 They work in their own schema and leave the ads untouched.
 
-On every push and pull request to `main`, the [CI](.github/workflows/ci.yml) checks the formatting, runs `go vet` and every test, including the integration ones, and builds the Docker images.
+On every push and pull request to `main`, the [CI](.github/workflows/ci.yml) checks the formatting, runs `go vet`, a vulnerability scan and every test, including the integration ones, and builds the Docker images.
 
 # What I did and why
 
@@ -120,7 +121,15 @@ On every push and pull request to `main`, the [CI](.github/workflows/ci.yml) che
 
 I also paged `GET /ads`, since reads are under heavy load. It returned every ad in no fixed order; it now sorts them from newest to oldest, and takes an optional `limit` and `cursor`. A cursor rather than a page number, so that ads published or deleted between two pages cause neither duplicates nor gaps. With 500,000 ads, a page takes about 3 ms, against 120 ms without the two indexes I added. Without `limit`, the full list is still returned, so that no app loses ads.
 
-Finally, I validated the input, answered errors as JSON, logged unexpected ones, and fixed a test of the DAO mock that was failing from the start.
+Finally, to be comfortable shipping it:
+
+- **Input and errors**: the input is validated, and errors are answered as JSON.
+- **Logs**: each request is logged as JSON with an identifier, also returned in `X-Request-Id`, so that a user's problem can be found in the logs.
+- **Timeouts**: slow clients, slow queries and forgotten transactions cannot hold resources forever.
+- **Health**: `/health/ready` fails when the database is unreachable, while `/health` only tells that the process is alive.
+- **Docker**: the image only contains the binary and does not run as root.
+- **Vulnerabilities**: the CI looks for known ones. It led me to require Go 1.26.12, which `go` downloads by itself if needed.
+- **Tests**: a test of the DAO mock was failing from the start.
 
 **To know before deploying:** ads published before the quota ships do not count, since nothing tells them from imported ones.
 
