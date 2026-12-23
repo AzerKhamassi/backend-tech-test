@@ -3,11 +3,13 @@ package users_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/users"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/model"
 	usersclient "github.mpi-internal.com/leboncoin/backend-hiring-assessment/users/pkg"
@@ -39,7 +41,7 @@ func TestCachedClient(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				service := usersmock.New(t)
-				service.On("GetUserByID", t.Context(), userID).Return(tt.user, tt.err)
+				service.On("GetUserByID", mock.Anything, userID).Return(tt.user, tt.err)
 				client := users.NewCachedClient(service)
 
 				for range 2 {
@@ -54,19 +56,30 @@ func TestCachedClient(t *testing.T) {
 		})
 	}
 
-	t.Run("does not remember a call cancelled by the caller", func(t *testing.T) {
-		service := usersmock.New(t)
-		cancelled, cancel := context.WithCancel(t.Context())
-		cancel()
-		service.On("GetUserByID", cancelled, userID).Return(usersclient.User{}, context.Canceled)
-		service.On("GetUserByID", t.Context(), userID).Return(alice, nil)
-		client := users.NewCachedClient(service)
+	t.Run("simultaneous requests share a single call, even when the first caller leaves", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			service := usersmock.New(t)
+			service.On("GetUserByID", mock.Anything, userID).
+				Run(func(args mock.Arguments) {
+					time.Sleep(100 * time.Millisecond)
+					assert.NoError(t, args.Get(0).(context.Context).Err())
+				}).
+				Return(alice, nil)
+			client := users.NewCachedClient(service)
+			ctx, leave := context.WithTimeout(t.Context(), 10*time.Millisecond)
+			defer leave()
 
-		_, err := client.GetUserByID(cancelled, userID)
-		assert.ErrorIs(t, err, context.Canceled)
+			var wg sync.WaitGroup
+			for range 50 {
+				wg.Go(func() {
+					got, err := client.GetUserByID(ctx, userID)
+					assert.NoError(t, err)
+					assert.Equal(t, alice, got)
+				})
+			}
+			wg.Wait()
 
-		got, err := client.GetUserByID(t.Context(), userID)
-		assert.NoError(t, err)
-		assert.Equal(t, alice, got)
+			service.AssertNumberOfCalls(t, "GetUserByID", 1)
+		})
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/model"
 	usersclient "github.mpi-internal.com/leboncoin/backend-hiring-assessment/users/pkg"
 	usersapi "github.mpi-internal.com/leboncoin/backend-hiring-assessment/users/pkg/api"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -32,6 +33,7 @@ type entry struct {
 type CachedClient struct {
 	usersclient.UserClient
 
+	calls   singleflight.Group
 	mu      sync.Mutex
 	entries map[model.UserID]entry
 }
@@ -41,22 +43,27 @@ func NewCachedClient(client usersclient.UserClient) *CachedClient {
 	return &CachedClient{UserClient: client, entries: map[model.UserID]entry{}}
 }
 
-// GetUserByID returns the user from memory when possible, and from the users service otherwise. Failed calls are logged here, once per actual call.
+// GetUserByID returns the user from memory when possible, and from the users service otherwise. Simultaneous requests for the same user share a single call. Failed calls are logged here, once per actual call.
 func (c *CachedClient) GetUserByID(ctx context.Context, userID model.UserID) (usersclient.User, error) {
 	if e, ok := c.load(userID); ok {
 		return e.user, e.err
 	}
 
-	// The lock is not held during the call: a slow user must not block the others.
+	result, err, _ := c.calls.Do(userID.String(), func() (any, error) {
+		// The answer is shared: it must not be lost because the first caller left. The client has its own timeout.
+		return c.fetch(context.WithoutCancel(ctx), userID)
+	})
+
+	user, _ := result.(usersclient.User)
+
+	return user, err
+}
+
+func (c *CachedClient) fetch(ctx context.Context, userID model.UserID) (usersclient.User, error) {
 	user, err := c.UserClient.GetUserByID(ctx, userID)
 
 	ttl := answerTTL
 	if err != nil && !errors.Is(err, usersapi.ErrNotFound) {
-		// The caller left before the answer: this says nothing about the users service.
-		if ctx.Err() != nil {
-			return user, err
-		}
-
 		slog.WarnContext(ctx, "unable to get user", "user_id", userID, "error", err)
 		ttl = failureTTL
 	}
