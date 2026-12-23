@@ -3,6 +3,7 @@ package mock
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
@@ -76,6 +77,25 @@ func (m *Mock) GetImport(ctx context.Context, key adsdao.ImportKey) (adsdao.Impo
 // SaveImportedAds returns the error set on the mock.
 func (m *Mock) SaveImportedAds(ctx context.Context, key adsdao.ImportKey, ids []domain.AdID) error {
 	return m.Called(ctx, key, ids).Error(0)
+}
+
+// LockPublications returns the error set on the mock.
+func (m *Mock) LockPublications(ctx context.Context, userID domain.UserID) error {
+	return m.Called(ctx, userID).Error(0)
+}
+
+// RecentPublicationAges returns the ages and the error set on the mock.
+func (m *Mock) RecentPublicationAges(ctx context.Context, userID domain.UserID, window time.Duration) ([]time.Duration, error) {
+	args := m.Called(ctx, userID, window)
+
+	ages, _ := args.Get(0).([]time.Duration)
+
+	return ages, args.Error(1)
+}
+
+// RecordPublication returns the error set on the mock.
+func (m *Mock) RecordPublication(ctx context.Context, userID domain.UserID) error {
+	return m.Called(ctx, userID).Error(0)
 }
 
 // Begin returns the mock itself as the transaction, so expectations stay set on a single object, and the error set on the mock.

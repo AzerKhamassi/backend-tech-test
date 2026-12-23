@@ -3,7 +3,9 @@ package http
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
@@ -12,7 +14,10 @@ import (
 
 // writeUsecaseError translates a business error into an HTTP answer. Unexpected errors are logged, and never shown to the caller.
 func writeUsecaseError(rw http.ResponseWriter, r *http.Request, err error) {
-	var invalid usecase.InvalidFieldError
+	var (
+		invalid usecase.InvalidFieldError
+		quota   usecase.QuotaExceededError
+	)
 
 	switch {
 	case errors.As(err, &invalid):
@@ -23,6 +28,10 @@ func writeUsecaseError(rw http.ResponseWriter, r *http.Request, err error) {
 		response.Error(rw, http.StatusForbidden, "NOT_AD_OWNER", "only the owner of an ad can delete it")
 	case errors.Is(err, usecase.ErrIdempotencyKeyReused):
 		response.Error(rw, http.StatusUnprocessableEntity, "IDEMPOTENCY_KEY_REUSED", "this Idempotency-Key was already used for a different import")
+	case errors.As(err, &quota):
+		// Rounded up, so that a client waiting exactly that long is not refused again.
+		rw.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(quota.RetryAfter.Seconds()))))
+		response.Error(rw, http.StatusTooManyRequests, "QUOTA_EXCEEDED", "at most 5 ads can be published per rolling 24 hours")
 	default:
 		slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		response.Error(rw, http.StatusInternalServerError, "INTERNAL_ERROR", "unexpected server error")

@@ -2,6 +2,7 @@ package dao
 
 import (
 	"context"
+	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 )
@@ -34,6 +35,12 @@ type Tx interface {
 	GetImport(ctx context.Context, key ImportKey) (Import, error)
 	// SaveImportedAds stores the ads created by a claimed import.
 	SaveImportedAds(ctx context.Context, key ImportKey, ids []domain.AdID) error
+	// LockPublications makes the other transactions publishing for the same user wait until this one ends.
+	LockPublications(ctx context.Context, userID domain.UserID) error
+	// RecentPublicationAges returns how long ago the user published each ad of the given window, most recent first.
+	RecentPublicationAges(ctx context.Context, userID domain.UserID, window time.Duration) ([]time.Duration, error)
+	// RecordPublication remembers that the user just published an ad.
+	RecordPublication(ctx context.Context, userID domain.UserID) error
 	// Commit applies every change made through the transaction.
 	Commit() error
 	// Rollback discards every change made through the transaction. Calling it on an already committed transaction does nothing, so `defer func() { _ = tx.Rollback() }()` is a safe guard.
