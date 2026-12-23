@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/model"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/response"
 )
 
 type contextKey string
@@ -24,7 +25,7 @@ func RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		userID := UserIDFromHeader(r)
 		if userID == "" {
-			rw.WriteHeader(http.StatusUnauthorized)
+			response.Error(rw, http.StatusUnauthorized, "UNAUTHENTICATED", "the Authorization header is missing")
 
 			return
 		}

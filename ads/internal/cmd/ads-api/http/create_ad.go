@@ -1,11 +1,11 @@
 package http
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/response"
 )
 
 type createAdBody struct {
@@ -23,7 +23,7 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		var body createAdBody
 		if err := decodeBody(r, &body); err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+			response.Error(rw, http.StatusBadRequest, "INVALID_BODY", err.Error())
 			return
 		}
 
@@ -31,15 +31,13 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			Title:      body.Title,
 			PriceCents: body.PriceCents,
 			PhotoURL:   body.PhotoURL,
-			OwnerID:    middleware.UserIDFromHeader(r),
+			OwnerID:    middleware.UserIDFromRequest(r),
 		})
 		if err != nil {
-			rw.WriteHeader(http.StatusInternalServerError)
+			writeUsecaseError(rw, r, err)
 			return
 		}
 
-		rw.Header().Set("Content-Type", "application/json")
-		rw.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(rw).Encode(createAdResponse{ID: int64(adID)})
+		response.JSON(rw, http.StatusCreated, createAdResponse{ID: int64(adID)})
 	}
 }

@@ -1,13 +1,13 @@
 package http
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/response"
 )
 
 type listAdsItem struct {
@@ -50,7 +50,7 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 		if raw := q.Get("min_price_cents"); raw != "" {
 			v, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil {
-				rw.WriteHeader(http.StatusBadRequest)
+				response.FieldError(rw, "min_price_cents", "must be a whole number of cents")
 				return
 			}
 
@@ -60,7 +60,7 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 		if raw := q.Get("max_price_cents"); raw != "" {
 			v, err := strconv.ParseInt(raw, 10, 64)
 			if err != nil {
-				rw.WriteHeader(http.StatusBadRequest)
+				response.FieldError(rw, "max_price_cents", "must be a whole number of cents")
 				return
 			}
 
@@ -69,7 +69,7 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 
 		ads, err := listAds(r.Context(), req)
 		if err != nil {
-			rw.WriteHeader(http.StatusInternalServerError)
+			writeUsecaseError(rw, r, err)
 			return
 		}
 
@@ -78,7 +78,6 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 			items = append(items, adToListAdsItem(a))
 		}
 
-		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(listAdsResponse{Ads: items})
+		response.JSON(rw, http.StatusOK, listAdsResponse{Ads: items})
 	}
 }

@@ -1,14 +1,12 @@
 package http
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
 	"time"
 
-	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/response"
 )
 
 type getAdResponse struct {
@@ -35,23 +33,18 @@ func handlerGetAd(getAd usecase.GetAdByIDFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		adID, err := adIDFromURL(r)
 		if err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+			response.FieldError(rw, "adID", err.Error())
 
 			return
 		}
 
 		ad, err := getAd(r.Context(), adID)
 		if err != nil {
-			if errors.Is(err, adsdao.ErrNotFound) {
-				rw.WriteHeader(http.StatusNotFound)
-			} else {
-				rw.WriteHeader(http.StatusInternalServerError)
-			}
+			writeUsecaseError(rw, r, err)
 
 			return
 		}
 
-		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(adToGetAdResponse(ad))
+		response.JSON(rw, http.StatusOK, adToGetAdResponse(ad))
 	}
 }

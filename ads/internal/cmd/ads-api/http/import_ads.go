@@ -1,12 +1,12 @@
 package http
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/response"
 )
 
 type importAdsBody struct {
@@ -21,7 +21,7 @@ func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		var body importAdsBody
 		if err := decodeBody(r, &body); err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+			response.Error(rw, http.StatusBadRequest, "INVALID_BODY", err.Error())
 			return
 		}
 
@@ -36,15 +36,13 @@ func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
 				OwnerID:    ownerID,
 			})
 			if err != nil {
-				rw.WriteHeader(http.StatusInternalServerError)
+				writeUsecaseError(rw, r, err)
 				return
 			}
 
 			ids = append(ids, int64(adID))
 		}
 
-		rw.Header().Set("Content-Type", "application/json")
-		rw.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(rw).Encode(importAdsResponse{IDs: ids})
+		response.JSON(rw, http.StatusCreated, importAdsResponse{IDs: ids})
 	}
 }
