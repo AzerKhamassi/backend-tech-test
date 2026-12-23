@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -39,11 +40,15 @@ func newDatabase(t *testing.T) (*postgres.DAO, *sql.DB) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 
-	migrations, err := filepath.Glob("../dao/postgres/migrations/*_create_*.sql")
+	migrations, err := filepath.Glob("../dao/postgres/migrations/*.sql")
 	require.NoError(t, err)
 	require.NotEmpty(t, migrations)
 
 	for _, path := range migrations {
+		if strings.Contains(path, "seed") {
+			continue
+		}
+
 		migration, err := os.ReadFile(path)
 		require.NoError(t, err)
 		_, err = db.Exec(string(migration))
@@ -207,4 +212,16 @@ func TestIntegration_List(t *testing.T) {
 	// The furthest date a cursor can hold is still accepted by the database.
 	_, err = listAds(t.Context(), usecase.ListAdsRequest{Limit: 1, After: &domain.AdCursor{CreatedAt: time.UnixMicro(math.MaxInt64), ID: 1}})
 	require.NoError(t, err)
+}
+
+func TestIntegration_DatabaseChecks(t *testing.T) {
+	_, db := newDatabase(t)
+
+	for constraint, values := range map[string]string{
+		"ads_title_not_blank":    "('  ', 1)",
+		"ads_price_not_negative": "('bike', -1)",
+	} {
+		_, err := db.Exec("INSERT INTO ads (title, price_cents, photo_url, user_id) SELECT title, price, 'https://example.com/a.jpg', '00000000-0000-0000-0000-00000000000a' FROM (VALUES " + values + ") AS v(title, price)")
+		assert.ErrorContains(t, err, constraint)
+	}
 }

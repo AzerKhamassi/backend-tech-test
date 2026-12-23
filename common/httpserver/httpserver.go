@@ -17,9 +17,14 @@ func Run(ctx context.Context, addr string, handler http.Handler) error {
 	defer stop()
 
 	server := &http.Server{
-		Addr:              addr,
-		Handler:           handler,
+		Addr:    addr,
+		Handler: handler,
+		// Without these, a few very slow clients could hold every connection.
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		// It also covers reading the body, so it must be longer than ReadTimeout.
+		WriteTimeout: 60 * time.Second,
+		IdleTimeout:  2 * time.Minute,
 	}
 
 	serverErrors := make(chan error, 1)

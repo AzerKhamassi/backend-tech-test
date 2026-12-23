@@ -5,17 +5,21 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5/stdlib"
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 )
 
 const adColumns = `id, title, price_cents, photo_url, user_id::text, created_at`
+
+const connectTimeout = 2 * time.Second
 
 // DAO is a PostgreSQL-backed ad store.
 type DAO struct {
@@ -33,10 +37,26 @@ type queryRunner interface {
 
 // New opens a connection pool to the given DSN and checks that the database is reachable. The caller is responsible for calling Close.
 func New(ctx context.Context, dsn string) (*DAO, error) {
-	db, err := sql.Open("pgx", dsn)
+	config, err := pgx.ParseConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("unable to open database: %w", err)
+		return nil, fmt.Errorf("unable to read database URL: %w", err)
 	}
+
+	// PostgreSQL enforces these itself, in milliseconds: a slow query or a forgotten transaction must not hold a connection forever.
+	config.RuntimeParams["statement_timeout"] = "10000"
+	config.RuntimeParams["idle_in_transaction_session_timeout"] = "30000"
+
+	// When the database is unreachable, failing fast is better than keeping users waiting.
+	config.ConnectTimeout = connectTimeout
+	// ConnectTimeout does not cover the lookup of the host name, which can hang as well.
+	config.LookupFunc = func(ctx context.Context, host string) ([]string, error) {
+		ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+		defer cancel()
+
+		return net.DefaultResolver.LookupHost(ctx, host)
+	}
+
+	db := stdlib.OpenDB(*config)
 
 	db.SetMaxOpenConns(10)
 	db.SetMaxIdleConns(5)
@@ -49,6 +69,15 @@ func New(ctx context.Context, dsn string) (*DAO, error) {
 	}
 
 	return &DAO{db: db}, nil
+}
+
+// Ping tells whether the database is reachable.
+func (d *DAO) Ping(ctx context.Context) error {
+	if err := d.db.PingContext(ctx); err != nil {
+		return fmt.Errorf("unable to reach database: %w", err)
+	}
+
+	return nil
 }
 
 // Close releases the connection pool.
