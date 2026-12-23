@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +30,7 @@ func TestListAds(t *testing.T) {
 			got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "bike"})
 
 			require.NoError(t, err)
-			assert.Equal(t, want, got)
+			assert.Equal(t, usecase.AdsPage{Ads: want}, got)
 		})
 
 		t.Run("returns empty slice when no ads match", func(t *testing.T) {
@@ -39,8 +40,43 @@ func TestListAds(t *testing.T) {
 			got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "ufo"})
 
 			require.NoError(t, err)
-			assert.Nil(t, got)
+			assert.Empty(t, got.Ads)
 		})
+
+		t.Run("returns no ads for a malformed user id", func(t *testing.T) {
+			got, err := usecase.NewListAdsFunc(mock.New(t))(ctx, usecase.ListAdsRequest{OwnerID: "user-1"})
+
+			require.NoError(t, err)
+			assert.Empty(t, got.Ads)
+		})
+	})
+
+	t.Run("paging", func(t *testing.T) {
+		now := time.Now()
+		three := []domain.Ad{{ID: 3, CreatedAt: now}, {ID: 2, CreatedAt: now}, {ID: 1, CreatedAt: now}}
+
+		tests := []struct {
+			name  string
+			limit int
+			found []domain.Ad
+			want  usecase.AdsPage
+		}{
+			{"more ads remain", 2, three, usecase.AdsPage{Ads: three[:2], Next: &domain.AdCursor{CreatedAt: now, ID: 2}}},
+			{"last page is exactly full", 3, three, usecase.AdsPage{Ads: three}},
+			{"last page is not full", 5, three, usecase.AdsPage{Ads: three}},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				m := mock.New(t)
+				after := &domain.AdCursor{CreatedAt: now, ID: 9}
+				m.On("SearchAds", ctx, adsdao.SearchAdsRequest{After: after, Limit: tt.limit + 1}).Return(tt.found, nil)
+
+				got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{After: after, Limit: tt.limit})
+
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+			})
+		}
 	})
 
 	t.Run("wraps DAO errors", func(t *testing.T) {

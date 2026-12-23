@@ -9,6 +9,9 @@ import (
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 )
 
+// maxBodyBytes leaves room for the largest import.
+const maxBodyBytes = 5 << 20
+
 func adIDFromURL(r *http.Request) (domain.AdID, error) {
 	raw := r.PathValue("adID")
 
@@ -20,8 +23,8 @@ func adIDFromURL(r *http.Request) (domain.AdID, error) {
 	return domain.AdID(id), nil
 }
 
-func decodeBody(r *http.Request, target any) error {
-	decoder := json.NewDecoder(r.Body)
+func decodeBody(rw http.ResponseWriter, r *http.Request, target any) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(rw, r.Body, maxBodyBytes))
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(target); err != nil {

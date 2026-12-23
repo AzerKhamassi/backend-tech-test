@@ -34,7 +34,7 @@ func TestSearchAds(t *testing.T) {
 			AddRow(int64(1), "bike", int64(5000), "https://example.com/bike.jpg", "user-1", createdAt).
 			AddRow(int64(2), "scooter", int64(12000), "https://example.com/scooter.jpg", "user-2", createdAt)
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "").
+			WithoutArgs().
 			WillReturnRows(rows)
 
 		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})
@@ -51,7 +51,7 @@ func TestSearchAds(t *testing.T) {
 	t.Run("returns nil when no ads match", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "bike").
+			WithArgs("bike").
 			WillReturnRows(sqlmock.NewRows(adCols))
 
 		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Title: "bike"})
@@ -65,7 +65,7 @@ func TestSearchAds(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		boom := errors.New("db down")
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "").
+			WithoutArgs().
 			WillReturnError(boom)
 
 		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})
@@ -278,4 +278,49 @@ func TestTransaction(t *testing.T) {
 		require.Error(t, dao.Commit())
 		require.Error(t, dao.Rollback())
 	})
+}
+
+func TestDeleteAd(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("deletes the ad", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(42)).WillReturnResult(sqlmock.NewResult(0, 1))
+
+		require.NoError(t, dao.DeleteAd(ctx, 42))
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns ErrNotFound when no ad was deleted", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(42)).WillReturnResult(sqlmock.NewResult(0, 0))
+
+		assert.ErrorIs(t, dao.DeleteAd(ctx, 42), adsdao.ErrNotFound)
+	})
+
+	t.Run("returns error on query failure", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		boom := errors.New("db down")
+		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(42)).WillReturnError(boom)
+
+		assert.ErrorIs(t, dao.DeleteAd(ctx, 42), boom)
+	})
+}
+
+func TestSearchAdsQuery(t *testing.T) {
+	createdAt := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	query, args := searchAdsQuery(adsdao.SearchAdsRequest{
+		OwnerID:       "user-1",
+		MinPriceCents: 100,
+		MaxPriceCents: 200,
+		Title:         "'; DROP TABLE ads",
+		After:         &domain.AdCursor{CreatedAt: createdAt, ID: 42},
+		Limit:         20,
+	})
+
+	assert.Equal(t, "SELECT "+adColumns+" FROM ads"+
+		" WHERE user_id = $1::uuid AND price_cents >= $2 AND price_cents <= $3 AND title ILIKE '%' || $4 || '%' AND (created_at, id) < ($5, $6)"+
+		" ORDER BY created_at DESC, id DESC LIMIT $7", query)
+	assert.Equal(t, []any{"user-1", int64(100), int64(200), "'; DROP TABLE ads", createdAt, int64(42), 20}, args)
 }

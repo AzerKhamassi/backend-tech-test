@@ -1,12 +1,12 @@
 package http
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
 
-	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/response"
 )
 
 type importAdsBody struct {
@@ -17,34 +17,42 @@ type importAdsResponse struct {
 	IDs []int64 `json:"ids"`
 }
 
-func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
+// handlerImportAds serves POST /ads/import.
+func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		var body importAdsBody
-		if err := decodeBody(r, &body); err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+		if err := decodeBody(rw, r, &body); err != nil {
+			writeBodyError(rw, err)
 			return
 		}
 
-		ownerID := domain.UserID(middleware.UserIDFromRequest(r))
-		ids := make([]int64, 0, len(body.Ads))
+		ads := make([]usecase.ImportedAd, 0, len(body.Ads))
 
-		for _, item := range body.Ads {
-			adID, err := createAd(r.Context(), usecase.CreateAdRequest{
-				Title:      item.Title,
-				PriceCents: item.PriceCents,
-				PhotoURL:   item.PhotoURL,
-				OwnerID:    ownerID,
-			})
+		for i, item := range body.Ads {
+			priceCents, err := item.cents()
 			if err != nil {
-				rw.WriteHeader(http.StatusInternalServerError)
+				response.FieldError(rw, fmt.Sprintf("ads[%d].price", i), err.Error())
 				return
 			}
 
-			ids = append(ids, int64(adID))
+			ads = append(ads, usecase.ImportedAd{Title: item.Title, PriceCents: priceCents, PhotoURL: item.PhotoURL})
 		}
 
-		rw.Header().Set("Content-Type", "application/json")
-		rw.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(rw).Encode(importAdsResponse{IDs: ids})
+		adIDs, err := importAds(r.Context(), usecase.ImportAdsRequest{
+			OwnerID:        middleware.UserIDFromRequest(r),
+			IdempotencyKey: r.Header.Get("Idempotency-Key"),
+			Ads:            ads,
+		})
+		if err != nil {
+			writeUsecaseError(rw, r, err)
+			return
+		}
+
+		ids := make([]int64, 0, len(adIDs))
+		for _, id := range adIDs {
+			ids = append(ids, int64(id))
+		}
+
+		response.JSON(rw, http.StatusCreated, importAdsResponse{IDs: ids})
 	}
 }
