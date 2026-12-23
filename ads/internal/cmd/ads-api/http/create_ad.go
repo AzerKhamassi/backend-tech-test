@@ -62,6 +62,7 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			return
 		}
 
+		rw.Header().Set("Location", "/ads/"+adID.String())
 		response.JSON(rw, http.StatusCreated, createAdResponse{ID: int64(adID)})
 	}
 }

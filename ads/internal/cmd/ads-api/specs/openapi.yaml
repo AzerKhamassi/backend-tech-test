@@ -2,7 +2,9 @@ openapi: "3.0.3"
 
 info:
   title: Ads API
-  description: Classified ads — list, read, create, import and delete ads.
+  description: >-
+    Classified ads — list, read, create, import and delete ads.
+    Every answer has an X-Request-Id header, which identifies the request in the logs. A caller can send its own.
   version: "1.0.0"
 
 servers:
@@ -15,15 +17,34 @@ paths:
       summary: Health check
       operationId: healthCheck
       tags: [infra]
+      security: []
       responses:
         "200":
           description: Service is up
+
+  /health/ready:
+    get:
+      summary: Readiness check
+      description: Unlike /health, it fails when the database is unreachable.
+      operationId: readinessCheck
+      tags: [infra]
+      security: []
+      responses:
+        "200":
+          description: The API can serve requests.
+        "503":
+          description: The database is unreachable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /ads:
     get:
       summary: List ads
       operationId: listAds
       tags: [ads]
+      security: []
       parameters:
         - name: title
           in: query
@@ -117,6 +138,12 @@ paths:
       responses:
         "201":
           description: Ad created. The body contains the generated identifier.
+          headers:
+            Location:
+              description: Path of the new ad.
+              schema:
+                type: string
+              example: /ads/42
           content:
             application/json:
               schema:
@@ -162,6 +189,7 @@ paths:
       summary: Get an ad by ID
       operationId: getAd
       tags: [ads]
+      security: []
       parameters:
         - name: adID
           in: path

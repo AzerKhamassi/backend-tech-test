@@ -13,7 +13,7 @@ services:
       ads-database:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8080/health"]
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost:8080/health/ready"]
       interval: 2s
       timeout: 2s
       retries: 20

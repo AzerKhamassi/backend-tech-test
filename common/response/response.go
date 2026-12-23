@@ -20,6 +20,8 @@ type errorDetail struct {
 // JSON writes body with the given status.
 func JSON(rw http.ResponseWriter, status int, body any) {
 	rw.Header().Set("Content-Type", "application/json")
+	// Browsers must not guess another type, and run an answer as a script.
+	rw.Header().Set("X-Content-Type-Options", "nosniff")
 	rw.WriteHeader(status)
 
 	if err := json.NewEncoder(rw).Encode(body); err != nil {

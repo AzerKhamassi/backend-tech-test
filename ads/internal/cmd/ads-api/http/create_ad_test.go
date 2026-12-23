@@ -64,6 +64,7 @@ func TestHandlerCreateAd(t *testing.T) {
 		var got createAdResponse
 		require.NoError(t, json.NewDecoder(resp.Body).Decode(&got))
 		assert.Equal(t, int64(7), got.ID)
+		assert.Equal(t, "/ads/7", resp.Header.Get("Location"))
 	})
 
 	t.Run("passes authenticated user ID as owner to the usecase", func(t *testing.T) {
