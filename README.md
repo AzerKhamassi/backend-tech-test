@@ -113,3 +113,7 @@ I also validated the input, answered errors as JSON, logged unexpected ones, and
 - Delete old rows of `ad_publications` (after 24 hours) and `ad_imports` (after a few days).
 - Use a migration tool, since the current migrations only run on an empty database.
 - Run the tests and a linter in CI, and add metrics.
+
+## Time spent
+
+About 1 hour, working with an AI coding assistant. I set the direction, and reviewed and tested the result.
