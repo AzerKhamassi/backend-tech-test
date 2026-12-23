@@ -35,17 +35,17 @@ func validateOwner(ownerID domain.UserID) error {
 }
 
 // validateAd checks the content of an ad. The prefix tells which ad of a list is faulty.
-func validateAd(prefix string, req CreateAdRequest) error {
+func validateAd(prefix, title string, priceCents int64, photoURL string) error {
 	switch {
-	case strings.TrimSpace(req.Title) == "":
+	case strings.TrimSpace(title) == "":
 		return InvalidFieldError{Field: prefix + "title", Message: "is required"}
-	case utf8.RuneCountInString(req.Title) > maxTitleLength:
+	case utf8.RuneCountInString(title) > maxTitleLength:
 		return InvalidFieldError{Field: prefix + "title", Message: "must have at most 200 characters"}
-	case strings.ContainsFunc(req.Title, unicode.IsControl):
+	case strings.ContainsFunc(title, unicode.IsControl):
 		return InvalidFieldError{Field: prefix + "title", Message: "must not contain control characters"}
-	case req.PriceCents < 0 || req.PriceCents > domain.MaxPriceCents:
+	case priceCents < 0 || priceCents > domain.MaxPriceCents:
 		return InvalidFieldError{Field: prefix + "price", Message: "must be between 0 and 1000000000 euros"}
-	case !isWebURL(req.PhotoURL):
+	case !isWebURL(photoURL):
 		return InvalidFieldError{Field: prefix + "photo_url", Message: "must be an http or https URL of at most 2048 characters"}
 	default:
 		return nil

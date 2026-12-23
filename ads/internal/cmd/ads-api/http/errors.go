@@ -21,6 +21,8 @@ func writeUsecaseError(rw http.ResponseWriter, r *http.Request, err error) {
 		response.Error(rw, http.StatusNotFound, "AD_NOT_FOUND", "no ad exists with this id")
 	case errors.Is(err, usecase.ErrNotOwner):
 		response.Error(rw, http.StatusForbidden, "NOT_AD_OWNER", "only the owner of an ad can delete it")
+	case errors.Is(err, usecase.ErrIdempotencyKeyReused):
+		response.Error(rw, http.StatusUnprocessableEntity, "IDEMPOTENCY_KEY_REUSED", "this Idempotency-Key was already used for a different import")
 	default:
 		slog.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		response.Error(rw, http.StatusInternalServerError, "INTERNAL_ERROR", "unexpected server error")

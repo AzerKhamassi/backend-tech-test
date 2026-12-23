@@ -37,10 +37,11 @@ func run() error {
 	usersClient := users.NewCachedClient(usersapi.NewClient(cfg.IdentityURL, cfg.IdentityTimeout))
 
 	router := http.NewRouter(http.Usecases{
-		CreateAd: usecase.NewCreateAdFunc(adDAO),
-		GetAd:    usecase.NewGetAdByIDFunc(adDAO, usersClient),
-		DeleteAd: usecase.NewDeleteAdFunc(adDAO),
-		ListAds:  usecase.NewListAdsFunc(adDAO),
+		CreateAd:  usecase.NewCreateAdFunc(adDAO),
+		GetAd:     usecase.NewGetAdByIDFunc(adDAO, usersClient),
+		DeleteAd:  usecase.NewDeleteAdFunc(adDAO),
+		ImportAds: usecase.NewImportAdsFunc(adDAO),
+		ListAds:   usecase.NewListAdsFunc(adDAO),
 	})
 
 	return httpserver.Run(ctx, cfg.HTTPAddr, router)

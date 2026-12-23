@@ -35,7 +35,7 @@ func (uc createAd) createAd(ctx context.Context, req CreateAdRequest) (domain.Ad
 		return 0, err
 	}
 
-	if err := validateAd("", req); err != nil {
+	if err := validateAd("", req.Title, req.PriceCents, req.PhotoURL); err != nil {
 		return 0, err
 	}
 
