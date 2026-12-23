@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -155,4 +157,29 @@ func TestHandlerCreateAd(t *testing.T) {
 			assert.Equal(t, tt.wantCents, received.PriceCents)
 		})
 	}
+
+	t.Run("returns 400 naming the refused field", func(t *testing.T) {
+		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
+			return 0, usecase.InvalidFieldError{Field: "title", Message: "is required"}
+		})
+		defer srv.Close()
+
+		resp := postJSON(t, srv.URL+"/ads", validBody, "user-1")
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+		assert.JSONEq(t, `{"error":{"code":"INVALID_FIELD","message":"is required","field":"title"}}`, string(body))
+	})
+
+	t.Run("returns 413 when the body is too large", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/ads", strings.NewReader(`{"title":"`+strings.Repeat("a", maxBodyBytes)+`"}`))
+		req.Header.Set("Authorization", "user-1")
+		rec := httptest.NewRecorder()
+
+		NewRouter(Usecases{}).ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	})
 }

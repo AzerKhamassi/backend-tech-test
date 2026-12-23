@@ -40,8 +40,8 @@ type createAdResponse struct {
 func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		var body createAdBody
-		if err := decodeBody(r, &body); err != nil {
-			response.Error(rw, http.StatusBadRequest, "INVALID_BODY", err.Error())
+		if err := decodeBody(rw, r, &body); err != nil {
+			writeBodyError(rw, err)
 			return
 		}
 

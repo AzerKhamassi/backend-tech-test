@@ -127,4 +127,12 @@ func TestHandlerListAds(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	})
+
+	t.Run("returns 400 on text the database would refuse", func(t *testing.T) {
+		for _, query := range []string{"title=%00", "title=%ff", "user_id=%00"} {
+			rec := httptest.NewRecorder()
+			NewRouter(Usecases{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ads?"+query, nil))
+			assert.Equal(t, http.StatusBadRequest, rec.Code, query)
+		}
+	})
 }

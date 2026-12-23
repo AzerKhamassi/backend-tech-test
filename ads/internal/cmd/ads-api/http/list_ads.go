@@ -2,7 +2,9 @@ package http
 
 import (
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
@@ -10,9 +12,9 @@ import (
 )
 
 type listAdsItem struct {
-	ID         int64     `json:"id"`
-	Title      string    `json:"title"`
-	Price      float64   `json:"price"`
+	ID    int64   `json:"id"`
+	Title string  `json:"title"`
+	Price float64 `json:"price"`
 	// Deprecated: kept for the apps that do not read price yet.
 	PriceCents int64     `json:"price_cents"`
 	PhotoURL   string    `json:"photo_url"`
@@ -39,6 +41,17 @@ func adToListAdsItem(a domain.Ad) listAdsItem {
 func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+
+		// PostgreSQL refuses these characters, which would otherwise end up as a 500.
+		if title := q.Get("title"); !utf8.ValidString(title) || strings.ContainsRune(title, 0) {
+			response.FieldError(rw, "title", "must be valid text")
+			return
+		}
+
+		if userID := q.Get("user_id"); !utf8.ValidString(userID) || strings.ContainsRune(userID, 0) {
+			response.FieldError(rw, "user_id", "must be valid text")
+			return
+		}
 
 		req := usecase.ListAdsRequest{
 			Title: q.Get("title"),

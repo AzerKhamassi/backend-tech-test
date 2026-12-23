@@ -18,8 +18,8 @@ const MaxPriceCents int64 = 100_000_000_000
 
 // Ad is a classified ad published by a user.
 type Ad struct {
-	ID        AdID
-	Title     string
+	ID    AdID
+	Title string
 	// Price is in euro cents.
 	Price     int64
 	PhotoURL  string

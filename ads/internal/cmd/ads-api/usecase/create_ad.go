@@ -9,7 +9,7 @@ import (
 )
 
 type (
-	// CreateAdFunc creates an ad owned by the calling user.
+	// CreateAdFunc creates an ad owned by the calling user. It fails with an InvalidFieldError when the request is refused.
 	CreateAdFunc func(ctx context.Context, req CreateAdRequest) (domain.AdID, error)
 
 	// CreateAdRequest describes the ad to create. OwnerID is the authenticated user: a caller can never create an ad on behalf of someone else.
@@ -31,6 +31,14 @@ func NewCreateAdFunc(adDAO adsdao.DAO) CreateAdFunc {
 }
 
 func (uc createAd) createAd(ctx context.Context, req CreateAdRequest) (domain.AdID, error) {
+	if err := validateOwner(req.OwnerID); err != nil {
+		return 0, err
+	}
+
+	if err := validateAd("", req); err != nil {
+		return 0, err
+	}
+
 	adID, err := uc.adDAO.CreateAd(ctx, adsdao.CreateAdRequest{
 		Title:      req.Title,
 		PriceCents: req.PriceCents,

@@ -9,9 +9,9 @@ import (
 )
 
 type getAdResponse struct {
-	ID         int64     `json:"id"`
-	Title      string    `json:"title"`
-	Price      float64   `json:"price"`
+	ID    int64   `json:"id"`
+	Title string  `json:"title"`
+	Price float64 `json:"price"`
 	// Deprecated: kept for the apps that do not read price yet.
 	PriceCents int64     `json:"price_cents"`
 	PhotoURL   string    `json:"photo_url"`
