@@ -2,7 +2,6 @@ package http
 
 import (
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
@@ -13,6 +12,8 @@ import (
 type listAdsItem struct {
 	ID         int64     `json:"id"`
 	Title      string    `json:"title"`
+	Price      float64   `json:"price"`
+	// Deprecated: kept for the apps that do not read price yet.
 	PriceCents int64     `json:"price_cents"`
 	PhotoURL   string    `json:"photo_url"`
 	UserID     string    `json:"user_id"`
@@ -27,6 +28,7 @@ func adToListAdsItem(a domain.Ad) listAdsItem {
 	return listAdsItem{
 		ID:         int64(a.ID),
 		Title:      a.Title,
+		Price:      centsToEuros(a.Price),
 		PriceCents: a.Price,
 		PhotoURL:   a.PhotoURL,
 		UserID:     a.UserID.String(),
@@ -47,24 +49,19 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 			req.OwnerID = ownerID
 		}
 
-		if raw := q.Get("min_price_cents"); raw != "" {
-			v, err := strconv.ParseInt(raw, 10, 64)
-			if err != nil {
-				response.FieldError(rw, "min_price_cents", "must be a whole number of cents")
-				return
-			}
+		var (
+			faultyParam string
+			err         error
+		)
 
-			req.MinPriceCents = v
+		if req.MinPriceCents, faultyParam, err = priceFilter(q, "min_price", "min_price_cents"); err != nil {
+			response.FieldError(rw, faultyParam, err.Error())
+			return
 		}
 
-		if raw := q.Get("max_price_cents"); raw != "" {
-			v, err := strconv.ParseInt(raw, 10, 64)
-			if err != nil {
-				response.FieldError(rw, "max_price_cents", "must be a whole number of cents")
-				return
-			}
-
-			req.MaxPriceCents = v
+		if req.MaxPriceCents, faultyParam, err = priceFilter(q, "max_price", "max_price_cents"); err != nil {
+			response.FieldError(rw, faultyParam, err.Error())
+			return
 		}
 
 		ads, err := listAds(r.Context(), req)

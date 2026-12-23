@@ -42,7 +42,7 @@ func postJSON(t *testing.T, url string, body any, authHeader string) *http.Respo
 func TestHandlerCreateAd(t *testing.T) {
 	validBody := createAdBody{
 		Title:      "mountain bike",
-		PriceCents: 15000,
+		PriceCents: new(int64(15000)),
 		PhotoURL:   "https://example.com/bike.jpg",
 	}
 
@@ -124,4 +124,35 @@ func TestHandlerCreateAd(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	})
+
+	prices := []struct {
+		name       string
+		price      string
+		wantStatus int
+		wantCents  int64
+	}{
+		{"accepts price in euros", `"price":149.99`, http.StatusCreated, 14999},
+		{"still accepts price_cents", `"price_cents":14999`, http.StatusCreated, 14999},
+		{"accepts a free ad", `"price":0`, http.StatusCreated, 0},
+		{"refuses both prices", `"price":149.99,"price_cents":14999`, http.StatusBadRequest, 0},
+		{"refuses a missing price", `"price":null`, http.StatusBadRequest, 0},
+		{"refuses fractions of a cent", `"price":1.234`, http.StatusBadRequest, 0},
+	}
+	for _, tt := range prices {
+		t.Run(tt.name, func(t *testing.T) {
+			var received usecase.CreateAdRequest
+			srv := newCreateAdServer(func(_ context.Context, req usecase.CreateAdRequest) (domain.AdID, error) {
+				received = req
+				return 1, nil
+			})
+			defer srv.Close()
+
+			body := json.RawMessage(`{"title":"bike","photo_url":"https://example.com/bike.jpg",` + tt.price + `}`)
+			resp := postJSON(t, srv.URL+"/ads", body, "user-1")
+			defer resp.Body.Close()
+
+			assert.Equal(t, tt.wantStatus, resp.StatusCode)
+			assert.Equal(t, tt.wantCents, received.PriceCents)
+		})
+	}
 }

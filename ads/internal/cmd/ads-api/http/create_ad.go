@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	"net/http"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
@@ -9,9 +10,26 @@ import (
 )
 
 type createAdBody struct {
-	Title      string `json:"title"`
-	PriceCents int64  `json:"price_cents"`
+	Title string `json:"title"`
+	// Price and PriceCents are pointers to tell a missing price from a free ad.
+	Price *float64 `json:"price"`
+	// Deprecated: kept for the apps that do not send price yet.
+	PriceCents *int64 `json:"price_cents"`
 	PhotoURL   string `json:"photo_url"`
+}
+
+// cents returns the price of the ad, given in one field or the other.
+func (b createAdBody) cents() (int64, error) {
+	switch {
+	case b.Price != nil && b.PriceCents != nil:
+		return 0, errors.New("cannot be combined with price_cents")
+	case b.Price != nil:
+		return eurosToCents(*b.Price)
+	case b.PriceCents != nil:
+		return *b.PriceCents, nil
+	default:
+		return 0, errors.New("is required")
+	}
 }
 
 type createAdResponse struct {
@@ -27,9 +45,15 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			return
 		}
 
+		priceCents, err := body.cents()
+		if err != nil {
+			response.FieldError(rw, "price", err.Error())
+			return
+		}
+
 		adID, err := createAd(r.Context(), usecase.CreateAdRequest{
 			Title:      body.Title,
-			PriceCents: body.PriceCents,
+			PriceCents: priceCents,
 			PhotoURL:   body.PhotoURL,
 			OwnerID:    middleware.UserIDFromRequest(r),
 		})
